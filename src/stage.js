@@ -3,21 +3,23 @@
 import SHAPES from './shapes.json';
 export const EYE = .72;        // camera height above the floor, in car widths
 const DIST = 4.6, PIVOT = .75, LONG = 2.35, ROWS = 40, COLS = 28, STEPS = 14;
-export const MAX = 34 * Math.PI / 180;
+export const MAX = 52 * Math.PI / 180;
 const VS = `#version 300 es
-in vec3 p; in vec3 t; uniform vec2 res; uniform vec3 at; uniform float yaw, flip; out vec3 v; out float h, facing;
+in vec3 p; in vec3 t; uniform vec2 res; uniform vec3 at; uniform float yaw, flip, mode; out vec3 v; out float h, facing;
 void main(){ float c=cos(yaw), s=sin(yaw), z=p.z-${PIVOT}; vec2 r=vec2(p.x*c+z*s, -p.x*s+z*c+${PIVOT});
  float k=${DIST}/(${DIST}+r.y), hy=at.y-${EYE}*at.z; float Y=p.y*flip;
  vec2 q=vec2(at.x+r.x*k*at.z, hy+(${EYE}-Y)*k*at.z);
+ if(mode>1.5) q+=vec2(t.x,-t.y)*at.z*.17*k;
  gl_Position=vec4(q.x/res.x*2.-1., 1.-q.y/res.y*2., clamp((r.y+2.)/8.,0.,1.)*2.-1., 1.); v=t; h=p.y; facing=s; }`;
 const FS = `#version 300 es
-precision highp float; in vec3 v; in float h, facing; uniform sampler2D front, flank; uniform float flip, dim, mode, alpha; out vec4 o;
+precision highp float; in vec3 v; in float h, facing; uniform sampler2D front, flank; uniform highp float flip, mode; uniform float dim, alpha, glow; out vec4 o;
 void main(){
+ if(mode>1.5){ float d=length(v.xy), g=exp(-d*d*42.)*1.1+exp(-d*d*7.)*.34*(1.-smoothstep(.7,1.,d))+exp(-abs(v.y)*34.)*exp(-v.x*v.x*7.)*.30*(1.-smoothstep(.6,1.,abs(v.x))); vec3 c= v.z>1.5? vec3(1.,.66,.18) : vec3(.86,.94,1.); o=vec4(c*g*glow*alpha,0.); return; }
  if(mode>.5){ vec2 q=abs(v.xy); float a=(1.-smoothstep(.62,1.,q.x))*(1.-smoothstep(.70,1.,q.y)); a=pow(a,1.25)*.93; o=vec4(0.,0.,0.,a*alpha); return; }
- bool side=abs(v.z)>.5; vec4 c= side? texture(flank,v.xy,flip<0.?2.:0.) : texture(front,v.xy,flip<0.?2.2:0.);
+ bool side=abs(v.z)>.5; vec4 c= side? texture(flank,v.xy,flip<0.?2.:0.) : texture(front,v.xy,flip<0.?2.2:-.9);
  if(c.a<.03) discard; vec3 m=c.rgb/max(c.a,.001);
- if(side) m*= .50+.45*abs(facing)*1.6; else m*=1.+facing*(v.x-.5)*.55;
- float a=c.a; if(flip<0.){ a*=.40*pow(max(0.,1.-h/.62),1.7); m*=.85; }
+ if(side) m*= .62+.62*abs(facing); else { m*=1.+facing*(v.x-.5)*.45; float b=(v.x-.5-facing*1.1)/.16; m+=m*exp(-b*b)*.30*(1.-smoothstep(.55,.8,v.y)); }
+ float a=c.a; if(flip<0.){ a*=.52*pow(max(0.,1.-h/.66),1.6); m*=.85; }
  m*=dim; a*=alpha; o=vec4(m*a,a); }`;
 const lerp = (a, b, t) => a + (b - a) * t, ease = (x, a, b) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 function build(s) {
@@ -43,6 +45,8 @@ function build(s) {
   }
   const o = V.length / 6; for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) V.push(x * .66, .001, z < 0 ? -.13 : 2.55, x, z, 0);
   const nAll = I.length; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  // a soft light on each headlamp
+  for (const x of s.lamps[0]) { const n = V.length / 6, v = s.lamps[1], z = back(v) + .02; for (const [q, w] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(x - .5, (1 - v) * a, z + .06, q, w, s.lamps[2]); I.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
   return { V: new Float32Array(V), I: new Uint16Array(I), nFront, nAll };
 }
 export class Stage {
@@ -52,12 +56,12 @@ export class Stage {
     this.canvas = canvas; this.cars = {};
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
     const P = this.P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
-    this.u = Object.fromEntries(['res', 'at', 'yaw', 'flip', 'dim', 'mode', 'alpha', 'front', 'flank'].map(n => [n, gl.getUniformLocation(P, n)]));
+    this.u = Object.fromEntries(['res', 'at', 'yaw', 'flip', 'dim', 'mode', 'alpha', 'glow', 'front', 'flank'].map(n => [n, gl.getUniformLocation(P, n)]));
     gl.uniform1i(this.u.front, 0); gl.uniform1i(this.u.flank, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
   }
   tex(img) {
     const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); { const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4); }
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   }
@@ -77,14 +81,15 @@ export class Stage {
     const run = (c, k, flip) => {
       const g = this.cars[c.id]; if (!g || c.x + c.w * 2 < 0 || c.x - c.w * 2 > this.w) return;
       gl.bindVertexArray(g.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.f); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.s);
-      gl.uniform3f(u.at, c.x, c.y, c.w); gl.uniform1f(u.yaw, c.yaw); gl.uniform1f(u.flip, flip); gl.uniform1f(u.dim, c.dim ?? 1); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.uniform1f(u.mode, k === 2 ? 1 : 0);
+      gl.uniform3f(u.at, c.x, c.y, c.w); gl.uniform1f(u.yaw, c.yaw); gl.uniform1f(u.flip, flip); gl.uniform1f(u.dim, c.dim ?? 1); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.uniform1f(u.mode, k === 2 ? 1 : k === 3 ? 2 : 0); gl.uniform1f(u.glow, c.glow ?? 0);
       const n = g.m;
       if (k === 2) { gl.disable(gl.DEPTH_TEST); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, n.nAll * 2); return; }
+      if (k === 3) { if (!c.glow) return; gl.disable(gl.DEPTH_TEST); gl.drawElements(gl.TRIANGLES, 12, gl.UNSIGNED_SHORT, (n.nAll + 6) * 2); return; }
       gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.drawElements(gl.TRIANGLES, n.nAll - n.nFront, gl.UNSIGNED_SHORT, n.nFront * 2); gl.drawElements(gl.TRIANGLES, n.nFront, gl.UNSIGNED_SHORT, 0);
     };
     for (const c of list) run(c, 0, -1);
     for (const c of list) run(c, 2, 1);
-    for (const c of list) run(c, 0, 1);
+    for (const c of list) { run(c, 0, 1); run(c, 3, 1); }
   }
 }

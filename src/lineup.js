@@ -1,3 +1,14 @@
+// Follows a sideways drag with mouse or finger. Up and down still scrolls the page. A finger is never lost
+// half-way: once it moves sideways the browser is told not to start scrolling.
+export function grab(el, { start, move, end, tap }) {
+  let g, mode = '', tx, ty;
+  el.addEventListener('pointerdown', e => { if (g || (e.pointerType === 'mouse' && e.button)) return; const from = start(e); if (from === undefined) return; g = { id: e.pointerId, x: e.clientX, from, far: 0, last: e.clientX, v: 0 }; });
+  addEventListener('pointermove', e => { if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x; g.far = Math.max(g.far, Math.abs(dx)); g.v = g.v * .6 + (e.clientX - g.last) * .4; g.last = e.clientX; if (mode !== 'v') move(dx, g.from, g); }, { passive: true });
+  const stop = e => { if (!g || e.pointerId !== g.id) return; const q = g; g = null; end(q); };
+  addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+  el.addEventListener('touchstart', e => { mode = ''; tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchmove', e => { const dx = Math.abs(e.touches[0].clientX - tx), dy = Math.abs(e.touches[0].clientY - ty); if (!mode && dx + dy > 3) mode = dx > dy * .6 ? 'h' : 'v'; if (mode === 'h' && e.cancelable) e.preventDefault(); }, { passive: false });
+}
 // The opening scene: 8 cars side by side in the showroom. Hover or touch a car and it comes forward and turns with you.
 import gsap from 'gsap';
 import { Stage, EYE, MAX } from './stage.js';
@@ -6,7 +17,7 @@ export const HORIZON = .58, ROOM = 2.4; // must match tools/showroom.py
 const clamp = gsap.utils.clamp;
 export function lineup({ root, ids, base, calm, home }) {
   const $ = s => root.querySelector(s), canvas = $('canvas'), room = $('.room-bg'), btns = [...root.querySelectorAll('.car')];
-  const cars = ids.map((id, i) => ({ id, i, rest: 0, yaw: 0, to: 0, lift: 0, light: calm ? 1 : .12, dim: 1 }));
+  const cars = ids.map((id, i) => ({ id, i, rest: 0, yaw: 0, to: 0, lift: 0, off: 0, offTo: 0, light: calm ? 1 : .12, dim: 1 }));
   const S = { z: 0, pan: 0, panTo: 0, active: -1, swipe: false }; let stage, dirty = true, vw, vh, hz, w, step, maxPan, held;
   try { stage = new Stage(canvas); root.classList.add('gl'); canvas.addEventListener('webglcontextlost', () => { root.classList.remove('gl'); stage = null; }); } catch { stage = null; }
   const xOf = i => vw / 2 + (i - (ids.length - 1) / 2) * step;
@@ -26,11 +37,11 @@ export function lineup({ root, ids, base, calm, home }) {
   function frame() {
     if (!S.ready || S.z >= 1) return; const k = calm ? 1 : 1 - Math.pow(.86, gsap.ticker.deltaRatio(60)); let move = false;
     const go = (o, p, t, e) => { const d = t - o[p]; if (Math.abs(d) > e) { o[p] += d * k; move = true; } else if (d) { o[p] = t; move = true; } };
-    cars.forEach(c => { go(c, 'yaw', c.to, .0008); go(c, 'lift', +(c.i === S.active), .002); go(c, 'dim', S.active < 0 || c.i === S.active ? 1 : .62, .004); });
+    cars.forEach(c => { go(c, 'yaw', c.to, .0008); go(c, 'off', c.offTo, .2); go(c, 'lift', +(c.i === S.active), .002); go(c, 'dim', S.active < 0 || c.i === S.active ? 1 : .72, .004); });
     if (held?.kind !== 'pan') go(S, 'pan', S.panTo, .3);
     if (!move && !dirty) return; dirty = false;
     const zoom = 1 + 2.4 * S.z * S.z, f = gsap.utils.interpolate(vw / 2, xOf(home) + S.pan, Math.min(1, S.z * 1.5)), X = x => vw / 2 + (x - f) * zoom;
-    const L = cars.map(c => { const cw = w * (1 + .17 * c.lift) * zoom; return { c, id: c.id, x: X(xOf(c.i) + S.pan), y: hz + EYE * cw, w: cw, yaw: c.yaw, dim: c.light * c.dim }; });
+    const L = cars.map(c => { const cw = w * (1 + .17 * c.lift) * zoom; return { c, id: c.id, x: X(xOf(c.i) + S.pan + c.off), y: hz + EYE * cw, w: cw, yaw: c.yaw, dim: c.light * c.dim * (1 + .10 * c.lift), glow: Math.max(0, c.light * 1.15 - .15) * (.62 + .5 * c.lift) * c.dim }; });
     const bl = parseFloat(room.style.left), bt = parseFloat(room.style.top);
     room.style.transform = `translate(${X(bl + S.pan) - bl}px,${hz + (bt - hz) * zoom - bt}px) scale(${zoom})`;
     L.forEach(q => { const b = btns[q.c.i], h = q.w * SHAPES[q.id].asp; b.style.cssText = `width:${q.w}px;height:${h}px;transform:translate(${q.x - q.w / 2}px,${q.y - h}px);z-index:${q.c.i === S.active ? 3 : 1}`; });
@@ -42,28 +53,31 @@ export function lineup({ root, ids, base, calm, home }) {
   /* mouse: turns with the pointer. touch: drag to turn, keep dragging and the row slides along */
   btns.forEach((b, i) => {
     const btn = b.querySelector('button');
-    b.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || S.z > .05) return; activate(i); const r = b.getBoundingClientRect(); cars[i].to = -clamp(-1, 1, (e.clientX - r.left - r.width / 2) / (r.width * .46)) * MAX; });
-    b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') activate(-1); });
-    btn.addEventListener('focus', () => { if (!btn.matches(':focus-visible')) return; activate(i); if (S.swipe) show(i); });
-    btn.addEventListener('blur', () => activate(-1));
+    b.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || held || S.z > .05) return; activate(i); const r = b.getBoundingClientRect(); cars[i].to = -clamp(-1, 1, (e.clientX - r.left - r.width / 2) / (r.width * .46)) * MAX; });
+    b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !held) activate(-1); });
+    btn.addEventListener('focus', () => { if (held || !btn.matches(':focus-visible')) return; activate(i); if (S.swipe) show(i); });
+    btn.addEventListener('blur', () => { if (!held && S.active === i) activate(-1); });
     btn.addEventListener('keydown', e => { const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) { e.preventDefault(); cars[i].to = clamp(-MAX, MAX, cars[i].to + d * .2); } });
     btn.addEventListener('dragstart', e => e.preventDefault());
   });
-  root.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' || S.z > .05 || e.target.closest('.arrows')) return; const b = e.target.closest('.car'), i = b ? btns.indexOf(b) : -1;
-    activate(i); held = { kind: i >= 0 ? 'turn' : 'pan', i, x: e.clientX, yaw: i >= 0 ? cars[i].to : 0, pan: S.pan, moved: 0, v: 0, last: e.clientX, id: e.pointerId };
+  grab(root, {
+    start(e) {
+      if (S.z > .05 || e.target.closest('.arrows')) return; const b = e.target.closest('.car'), i = b ? btns.indexOf(b) : -1; if (i < 0 && !S.swipe) return;
+      activate(i); held = { kind: i >= 0 ? 'turn' : 'pan', i, pan: S.pan, over: 0, mouse: e.pointerType === 'mouse' }; root.classList.add('held'); return i >= 0 ? cars[i].to : 0;
+    },
+    move(dx, from) {
+      if (held.kind === 'pan') { S.pan = S.panTo = clamp(-maxPan - 40, maxPan + 40, held.pan + dx); dirty = true; return; }
+      // the car turns with the hand and slides along with it; on a phone a longer drag moves the whole row
+      const reach = w * .62, want = from - dx / reach * MAX, yaw = clamp(-MAX, MAX, want), c = cars[held.i]; c.to = yaw; c.offTo = clamp(-w * .42, w * .42, dx * .45);
+      held.over = (yaw - want) / MAX * reach; if (S.swipe) S.panTo = clamp(-maxPan, maxPan, held.pan + held.over);
+    },
+    end(q) {
+      const h = held; held = null; root.classList.remove('held'); if (q.far > 8) S.dragged = performance.now(); if (h.i >= 0) cars[h.i].offTo = 0;
+      if (S.swipe && (h.kind === 'pan' || Math.abs(h.over) > 12)) { show(clamp(0, ids.length - 1, Math.round((ids.length - 1) / 2 - (S.panTo + q.v * 9) / step))); if (h.kind === 'turn') activate(-1); }
+      if (!h.mouse) { clearTimeout(S.rest); S.rest = setTimeout(() => { if (!held) activate(-1); }, 1300); }
+      if (h.mouse && !root.querySelector('.car:hover')) activate(-1);
+    },
   });
-  addEventListener('pointermove', e => {
-    if (!held || e.pointerId !== held.id) return; const dx = e.clientX - held.x; held.moved = Math.max(held.moved, Math.abs(dx)); held.v = held.v * .6 + (e.clientX - held.last) * .4; held.last = e.clientX;
-    if (held.kind === 'pan') { S.pan = S.panTo = clamp(-maxPan - 40, maxPan + 40, held.pan + dx); dirty = true; return; }
-    const want = held.yaw - dx / (w * .5) * MAX, yaw = clamp(-MAX, MAX, want); cars[held.i].to = yaw;
-    held.over = (yaw - want) / MAX * (w * .5); if (S.swipe) S.panTo = clamp(-maxPan, maxPan, held.pan + held.over);
-  }, { passive: true });
-  const end = e => {
-    if (!held || e.pointerId !== held.id) return; const h = held; held = null; if (h.moved > 8) S.dragged = performance.now();
-    if (S.swipe && (h.kind === 'pan' || Math.abs(h.over || 0) > 4)) { const i = clamp(0, ids.length - 1, Math.round((ids.length - 1) / 2 - (S.panTo + h.v * 9) / step)); show(i); if (h.kind === 'turn') activate(-1); }
-  };
-  addEventListener('pointerup', end); addEventListener('pointercancel', end);
   // a drag must not count as a tap
   root.addEventListener('click', e => { if (performance.now() - (S.dragged || -1e9) < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
   root.querySelectorAll('.arrows button').forEach((b, j) => { b.onclick = () => { activate(-1); show(nearest() + (j ? 1 : -1)); }; });
@@ -75,15 +89,3 @@ export function lineup({ root, ids, base, calm, home }) {
     intro() { gsap.to(cars, { light: 1, duration: .7, stagger: .07, ease: 'power2.out', onUpdate() { dirty = true; } }); if (S.swipe) { const o = { p: maxPan }; S.pan = S.panTo = maxPan; gsap.timeline().to(o, { p: -maxPan, duration: 2.1, ease: 'power1.inOut', onUpdate() { if (!held && !S.stop) S.pan = S.panTo = o.p; } }).add(() => { if (!S.stop) show(home); }); root.addEventListener('pointerdown', () => { S.stop = true; }, { once: true }); } },
   };
 }
-// One car in the detail window, turned by dragging or moving the pointer across it.
-export function solo(canvas, base) {
-  let stage, id, yaw = 0, to = 0, held, dirty = false, on = false; try { stage = new Stage(canvas); } catch { return null; }
-  const draw = () => { if (!on || !stage.cars[id]) return; const d = to - yaw; if (Math.abs(d) > .0008) yaw += d * .16; else if (!dirty) return; dirty = false; const W = canvas.clientWidth, H = canvas.clientHeight, g = place(W, H); stage.size(W, H); stage.draw([{ id, x: W / 2, y: g.y, w: g.w, yaw }]); };
-  gsap.ticker.add(draw); new ResizeObserver(() => { dirty = true; }).observe(canvas);
-  canvas.addEventListener('pointerdown', e => { held = { x: e.clientX, yaw: to }; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => { if (held) to = clamp(-MAX, MAX, held.yaw - (e.clientX - held.x) / (place(canvas.clientWidth, canvas.clientHeight).w * .5) * MAX); });
-  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { held = null; });
-  return { async show(n) { id = n; on = true; yaw = .5; to = -.32; await stage.load(n, base); dirty = true; }, hide() { on = false; } };
-}
-// Where a car stands in the detail window, shared by the 3D view, the photos and the room behind them.
-export function place(W, H) { const w = Math.min(W * .6, H * .62), y = H * (H < 560 ? .74 : .78); return { w, y, horizon: y - EYE * w }; }

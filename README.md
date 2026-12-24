@@ -22,7 +22,8 @@ Build the finished site into `dist/`:
 - Homepage cars and their positions: `HERO` in `src/main.js`
 - Showroom background: `public/showroom.webp`, made by `tools/showroom.py`
 - Opening row: `src/lineup.js` (layout, hover, touch, swipe) and `src/stage.js` (draws each car as a simple 3D shape that turns)
-- Homepage car images: `<id>-show.webp` and `<id>-side.webp`, made from `<id>-front.webp` by `python3 tools/blend.py`. The sides you see while turning a car are drawn, not photographed
+- Car story (opens when a car is tapped): `src/story.js`, words for each model are at the top of the file
+- Glossy car images: `<id>-show.webp` (front), `<id>-side.webp` (the side seen while turning) and `<photo>-show.webp`, all made by `python3 tools/blend.py`. Zeekr 9X and UNI-V sides come from real photos (repainted for other colours), the rest are drawn
 - "Prepared for Mr Ifeanyi" welcome: the `#welcome` block in `index.html` (and its use in `opening()` in `src/main.js`)
 
 ## Samples
