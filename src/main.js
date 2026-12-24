@@ -3,6 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
 import { CARS, KINDS, CREDITS, byId, WHATSAPP, WHATSAPP_LABEL } from './data.js';
+import { lineup, solo, place, HORIZON, ROOM } from './lineup.js';
 import { DOTS, ROUTE, W, H } from './map.js';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -20,39 +21,13 @@ const order = c => wa(`Hello Ifeanyi Autos, I want to order this car now.\n\nCar
 const small = () => innerWidth <= 820;
 
 /* ---------- content ---------- */
-// lamps: [x%, y%] positions on each cut-out. at: [x, row] for wide screens and phones
-const HERO = [
-  { id: 'x9', tag: 'XPeng X9', at: [-.41, 0], sm: [-.33, 0], lamps: [[9, 50], [91, 50]] },
-  { id: 'hiphi', tag: 'HiPhi Y', at: [-.205, 0], sm: [0, 0], lamps: [[9, 46], [91, 46]] },
-  { id: 'jetour', tag: 'Jetour Dashing', at: [0, 0], sm: [.33, 0], lamps: [[13, 43], [87, 45]] },
-  { id: 'uniz', tag: 'Changan UNI-Z', at: [.205, 0], sm: [-.33, 1], lamps: [[8, 54], [92, 54]] },
-  { id: 'univ', tag: 'Changan UNI-V', at: [.41, 0], sm: [.33, 1], lamps: [[9, 52], [91, 52]] },
-  { id: 'gwagon', tag: 'G-Class Brabus', at: [-.29, 1], sm: [-.24, 2], lamps: [[16, 55], [84, 55]] },
-  { id: 'blue', tag: 'Zeekr 9X Mansory', at: [.29, 1], sm: [0, 1], lamps: [[13, 46], [88, 46]] },
-  { id: 'gold', tag: 'Zeekr 9X Mansory', at: [0, 1], sm: [.24, 2], lamps: [[11, 47], [88, 47]] },
-];
-$('#world').innerHTML = `<div class="rig">${HERO.map(h => {
-  const c = byId(h.id), f = `${h.id}-front`;
-  return `<div class="car"><button data-car="${h.id}" aria-label="${c.name}, ${c.colour}. See the car, price and details">
-    <span class="shade"></span><img class="mirror" src="${url(f + '-sm')}" alt="">
-    <img class="body" src="${url(f)}" srcset="${url(f + '-sm')} 720w, ${url(f)} 1500w" sizes="(max-width:820px) 45vw, 22vw" alt="" fetchpriority="high">
-    ${h.lamps.map(([x, y]) => `<span class="lamp" style="left:${x}%;top:${y}%"></span>`).join('')}
-    <span class="tag"><small>${h.tag}</small>${short(c.total)}</span></button></div>`;
-}).join('')}</div>`;
-
-// Every car is on screen from the start. Rows: [bottom edge as a share of height, car width, depth].
-function placeHero() {
-  const vw = innerWidth, vh = $('.hero .stick').clientHeight, sm = small(), P = 1100, oy = vh * .66;
-  const U = sm ? vw : Math.min(vw, vh * 1.85), cap = vh * .135;
-  const rows = sm ? [[.395, Math.min(vw * .3, cap), -420], [.582, Math.min(vw * .3, cap), -210], [.825, Math.min(vw * .42, cap * 1.45), 0]]
-    : [[.488, U * .15, -450], [.85, U * .19, 0]];
-  $$('.car').forEach((el, i) => {
-    const [x, row] = sm ? HERO[i].sm : HERO[i].at, [y, w, z] = rows[row], k = (P - z) / P;
-    const set = (n, v) => el.style.setProperty(n, v);
-    set('--w', `${w * k}px`); set('--x', `${x * U * k}px`); set('--z', `${z}px`); set('--b', `${vh - (oy + (y * vh - oy) * k)}px`); set('--k', k);
-  });
-}
-placeHero();
+// the 8 homepage cars, left to right
+const HERO = [['univ', 'Changan UNI-V'], ['x9', 'XPeng X9'], ['gwagon', 'G-Class Brabus'], ['gold', 'Zeekr 9X Mansory'], ['blue', 'Zeekr 9X Mansory'], ['uniz', 'Changan UNI-Z'], ['hiphi', 'HiPhi Y'], ['jetour', 'Jetour Dashing']];
+$('#world').innerHTML = `<canvas aria-hidden="true"></canvas>${HERO.map(([id, tag]) => {
+  const c = byId(id);
+  return `<div class="car"><button data-car="${id}" aria-label="${c.name}, ${c.colour}. See the car, price and details"><img class="body" src="${url(id + '-show')}" alt="" fetchpriority="high"><span class="tag"><small>${tag}</small>${short(c.total)}</span></button></div>`;
+}).join('')}`;
+const row = lineup({ root: $('#lineup'), ids: HERO.map(h => h[0]), base: `${import.meta.env.BASE_URL}cars/`, calm, home: 3 });
 
 $('#drift').innerHTML = [
   ['univ-cabin', -46, -30], ['gold-studio', 40, 26], ['x9-lounge', 44, -34], ['jetour-cabin', -44, 32],
@@ -112,15 +87,22 @@ function scramble(el, text, ms = 750) {
 
 /* ---------- car dialog ---------- */
 const dlg = $('#car'); let current = 0;
-const viewsOf = c => { const l = HERO.find(h => c.id.startsWith(h.id))?.lamps[1] ?? [85, 48], v = [...c.views], at = v.findIndex(x => /cabin|lounge/.test(x[0])); v.splice(at < 0 ? v.length : at, 0, [`${c.id}-front`, 'Close-up', `${l[0]}% ${l[1]}%`]); return v; };
+const LAMP = { univ: '91% 52%', x9: '91% 50%', x9b: '88% 48%', gwagon: '84% 55%', gold: '88% 47%', blue: '88% 46%', uniz: '92% 54%', hiphi: '91% 46%', jetour: '87% 45%' };
+const lampOf = id => LAMP[Object.keys(LAMP).sort((a, b) => b.length - a.length).find(k => id.startsWith(k))];
+// every car starts with the view you can turn, then its photos
+const viewsOf = c => { const cab = x => /cabin|lounge/.test(x[0]), rest = c.views.filter(x => x[1] !== 'Front'); return [[`${c.id}-front`, spin ? 'Turn it' : 'Front', 'spin'], ...rest.filter(x => !cab(x)), [`${c.id}-front`, 'Close-up', lampOf(c.id)], ...rest.filter(cab)]; };
+const spin = solo($('#dSpin'), `${import.meta.env.BASE_URL}cars/`);
+function dialogRoom() { const e = $('#dStage'), W = e.clientWidth, H = e.clientHeight; if (!W) return; const p = place(W, H), h = Math.max(W / ROOM, (H - p.horizon) / (1 - HORIZON), p.horizon / HORIZON); e.style.backgroundSize = `${h * ROOM}px ${h}px`; e.style.backgroundPosition = `50% ${p.horizon - HORIZON * h}px`; e.style.setProperty('--floor', `${H - p.y}px`); e.style.setProperty('--cw', `${p.w}px`); }
+new ResizeObserver(dialogRoom).observe($('#dStage'));
 const isRoom = f => /cabin|lounge/.test(f);
 function showView(c, i) {
-  const [f, label, zoom] = viewsOf(c)[i];
-  $('#dPic').innerHTML = zoom ? `<div class="room zoom"><img src="${url(f)}" alt="${c.name}, close-up of the front" style="transform-origin:${zoom}"></div>` : isRoom(f)
+  const [f, label, extra] = viewsOf(c)[i], turning = extra === 'spin' && spin, zoom = extra !== 'spin' && extra;
+  dialogRoom(); $('#dStage').classList.toggle('turning', !!turning); if (turning) spin.show(c.id); else spin?.hide();
+  $('#dPic').innerHTML = turning ? '' : zoom ? `<div class="room zoom"><img src="${url(f)}" alt="${c.name}, close-up of the front" style="transform-origin:${zoom}"></div>` : isRoom(f)
     ? `<div class="room"><img src="${url(f)}" alt="${c.name}, ${label.toLowerCase()}"></div>`
-    : `<div><img class="mirror" src="${url(f + '-sm')}" alt=""><img src="${url(f)}" alt="${c.colour} ${c.name}, ${label.toLowerCase()} view"></div>`;
+    : `<div class="stand"><img class="mirror" src="${url(f + '-sm')}" alt=""><img src="${url(f)}" alt="${c.colour} ${c.name}, ${label.toLowerCase()} view"></div>`;
   $$('#dViews button').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
-  if (!calm) gsap.fromTo('#dPic > div', { opacity: 0, scale: isRoom(f) ? 1.03 : .94, y: isRoom(f) ? 0 : 14 }, { opacity: 1, scale: 1, y: 0, duration: .6, ease: 'power3.out' });
+  if (!calm && !turning) gsap.fromTo('#dPic > div', { opacity: 0, scale: isRoom(f) ? 1.03 : .94, y: isRoom(f) ? 0 : 14 }, { opacity: 1, scale: 1, y: 0, duration: .6, ease: 'power3.out' });
 }
 const split = c => [['Car', c.car], ['Shipping', c.ship], ['Clearing', c.clear]];
 function fillCar(i) {
@@ -134,8 +116,8 @@ function fillCar(i) {
   $$('#dViews button').forEach((b, j) => { b.onclick = () => showView(c, j); });
   showView(c, 0);
 }
-function openCar(id) { fillCar(CARS.findIndex(c => c.id === id)); dlg.showModal(); dlg.scrollTop = 0; root.style.overflow = 'hidden'; lenis?.stop(); }
-dlg.addEventListener('close', () => { root.style.overflow = ''; lenis?.start(); });
+function openCar(id) { dlg.showModal(); fillCar(CARS.findIndex(c => c.id === id)); dlg.scrollTop = 0; root.style.overflow = 'hidden'; lenis?.stop(); }
+dlg.addEventListener('close', () => { spin?.hide(); root.style.overflow = ''; lenis?.start(); });
 dlg.setAttribute('data-lenis-prevent', '');
 $('#dClose').onclick = () => dlg.close();
 $('#dPrev').onclick = () => { fillCar(current - 1); dlg.scrollTo({ top: 0 }); };
@@ -210,9 +192,8 @@ function scenes() {
   // hero: fly over the bonnet of the middle car and into the dark
   scene('.hero')
     .to('.hero-title', { opacity: 0, yPercent: -30, duration: .22 }, 0)
-    .to('.hero-sub,.tag', { opacity: 0, duration: .1 }, 0)
-    .to('.rig', { z: () => (small() ? 760 : 860), y: () => innerHeight * .1, ease: 'power1.in', duration: 1 }, 0)
-    .fromTo('.hero .room-bg', { scale: 1 }, { scale: 1.9, ease: 'power1.in', duration: 1 }, 0)
+    .to('.hero-sub,.tag,.arrows', { opacity: 0, duration: .1 }, 0)
+    .fromTo({ v: 0 }, { v: 0 }, { v: 1, duration: 1, onUpdate() { row.zoom(this.targets()[0].v); } }, 0)
     .to('.fade', { opacity: 1, duration: .24 }, .74);
 
   // photos fly past behind the statement
@@ -265,21 +246,20 @@ function scenes() {
 /* ---------- opening: a short welcome, then the whole showroom is there at once ---------- */
 async function opening() {
   const w = $('#welcome');
-  const ready = Promise.race([Promise.all([...$$('.car .body, .hero .room-bg img')].map(i => i.decode().catch(() => {})).concat(document.fonts.ready)), new Promise(r => setTimeout(r, 4000))]);
+  const ready = Promise.race([Promise.all([row.ready, $('.hero .room-bg').decode().catch(() => {}), document.fonts.ready]), new Promise(r => setTimeout(r, 4000))]);
   if (calm || scrollY > innerHeight * .5) { await ready; w.remove(); scenes(); return; }
   lenis.stop();
-  const title = new SplitText('.hero-title span', { type: 'words,chars', mask: 'words', wordsClass: 'w', aria: 'none' }), bodies = $$('.car .body');
+  const title = new SplitText('.hero-title span', { type: 'words,chars', mask: 'words', wordsClass: 'w', aria: 'none' });
   gsap.set(title.chars, { yPercent: 115 });
   gsap.to('.welcome-bar i', { scaleX: 1, duration: .9, ease: 'power2.out' });
   await Promise.all([ready, new Promise(r => setTimeout(r, 1000))]);
   lenis.start(); scenes(); ScrollTrigger.refresh();
-  gsap.timeline({ onComplete() { gsap.set(bodies, { clearProps: 'filter' }); } })
+  row.intro();
+  gsap.timeline()
     .to(w, { opacity: 0, duration: .45, onComplete: () => w.remove() }, 0)
-    .fromTo(bodies, { filter: 'brightness(.35)' }, { filter: 'brightness(1)', duration: .6, stagger: .05, ease: 'power2.out' }, .1)
-    .fromTo('.lamp', { opacity: 1 }, { opacity: .3, duration: .9, stagger: .025, ease: 'power2.out' }, .15)
     .to(title.chars, { yPercent: 0, duration: .8, stagger: .018, ease: 'power3.out' }, .1);
 }
 opening();
 
 let lastW = innerWidth;
-addEventListener('resize', () => { if (innerWidth === lastW && small()) return; lastW = innerWidth; placeHero(); ScrollTrigger.refresh(); });
+addEventListener('resize', () => { if (innerWidth === lastW && small()) return; lastW = innerWidth; ScrollTrigger.refresh(); });
