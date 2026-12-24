@@ -15,31 +15,41 @@ const url = f => `${import.meta.env.BASE_URL}cars/${f}.webp`;
 const naira = v => `<span class="n" aria-label="naira ">N</span>${Math.round(v).toLocaleString('en-NG')}`;
 const short = v => `<span class="n" aria-label="naira ">N</span>${+(v / 1e6).toFixed(1)}m`;
 const wa = text => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
+// every WhatsApp button uses this: it opens the chat with the message already typed
+const order = c => wa(`Hello Ifeanyi Autos, I want to order this car now.\n\nCar: ${c.name}\nColour: ${c.colour}\nYear: ${c.year}\nPrice: N${c.total.toLocaleString('en-NG')}\n\nPlease tell me the next step.`);
 const small = () => innerWidth <= 820;
 
 /* ---------- content ---------- */
-// lamps: [x%, y%] positions on each cut-out
+// lamps: [x%, y%] positions on each cut-out. at: [x, row] for wide screens and phones
 const HERO = [
-  { id: 'gwagon', side: -1, lamps: [[16, 55], [84, 55]] },
-  { id: 'blue', side: 1, lamps: [[13, 46], [88, 46]] },
-  { id: 'gold', side: 0, lamps: [[11, 47], [88, 47]] },
+  { id: 'x9', tag: 'XPeng X9', at: [-.41, 0], sm: [-.33, 0], lamps: [[9, 50], [91, 50]] },
+  { id: 'hiphi', tag: 'HiPhi Y', at: [-.205, 0], sm: [0, 0], lamps: [[9, 46], [91, 46]] },
+  { id: 'jetour', tag: 'Jetour Dashing', at: [0, 0], sm: [.33, 0], lamps: [[13, 43], [87, 45]] },
+  { id: 'uniz', tag: 'Changan UNI-Z', at: [.205, 0], sm: [-.33, 1], lamps: [[8, 54], [92, 54]] },
+  { id: 'univ', tag: 'Changan UNI-V', at: [.41, 0], sm: [.33, 1], lamps: [[9, 52], [91, 52]] },
+  { id: 'gwagon', tag: 'G-Class Brabus', at: [-.29, 1], sm: [-.24, 2], lamps: [[16, 55], [84, 55]] },
+  { id: 'blue', tag: 'Zeekr 9X Mansory', at: [.29, 1], sm: [0, 1], lamps: [[13, 46], [88, 46]] },
+  { id: 'gold', tag: 'Zeekr 9X Mansory', at: [0, 1], sm: [.24, 2], lamps: [[11, 47], [88, 47]] },
 ];
 $('#world').innerHTML = `<div class="rig">${HERO.map(h => {
   const c = byId(h.id), f = `${h.id}-front`;
-  return `<div class="car ${h.side ? 'side' : ''}" data-side="${h.side}"><button data-car="${h.id}" aria-label="${c.name}, ${c.colour}. See price and details">
+  return `<div class="car"><button data-car="${h.id}" aria-label="${c.name}, ${c.colour}. See the car, price and details">
     <span class="shade"></span><img class="mirror" src="${url(f + '-sm')}" alt="">
-    <img class="body" src="${url(f)}" alt="" fetchpriority="high">
+    <img class="body" src="${url(f)}" srcset="${url(f + '-sm')} 720w, ${url(f)} 1500w" sizes="(max-width:820px) 45vw, 22vw" alt="" fetchpriority="high">
     ${h.lamps.map(([x, y]) => `<span class="lamp" style="left:${x}%;top:${y}%"></span>`).join('')}
-    <span class="tag"><small>${c.name}</small>${short(c.total)}</span></button></div>`;
+    <span class="tag"><small>${h.tag}</small>${short(c.total)}</span></button></div>`;
 }).join('')}</div>`;
 
+// Every car is on screen from the start. Rows: [bottom edge as a share of height, car width, depth].
 function placeHero() {
-  const vw = innerWidth, vh = innerHeight, w = small() ? Math.min(vw * .64, vh * .4) : Math.min(vw * .245, vh * .5);
-  $$('.car').forEach(el => {
-    const s = +el.dataset.side;
-    el.style.setProperty('--w', `${w * (s ? 1.12 : 1)}px`);
-    el.style.setProperty('--x', `${s * w * (small() ? 1.0 : 1.3)}px`);
-    el.style.setProperty('--z', s ? (small() ? '-420px' : '-60px') : '0px');
+  const vw = innerWidth, vh = $('.hero .stick').clientHeight, sm = small(), P = 1100, oy = vh * .66;
+  const U = sm ? vw : Math.min(vw, vh * 1.85), cap = vh * .135;
+  const rows = sm ? [[.395, Math.min(vw * .3, cap), -420], [.582, Math.min(vw * .3, cap), -210], [.825, Math.min(vw * .42, cap * 1.45), 0]]
+    : [[.488, U * .15, -450], [.85, U * .19, 0]];
+  $$('.car').forEach((el, i) => {
+    const [x, row] = sm ? HERO[i].sm : HERO[i].at, [y, w, z] = rows[row], k = (P - z) / P;
+    const set = (n, v) => el.style.setProperty(n, v);
+    set('--w', `${w * k}px`); set('--x', `${x * U * k}px`); set('--z', `${z}px`); set('--b', `${vh - (oy + (y * vh - oy) * k)}px`); set('--k', k);
   });
 }
 placeHero();
@@ -51,11 +61,11 @@ $('#drift').innerHTML = [
 
 $('#grid').innerHTML = CARS.map(c => {
   const f = `${c.id}-front`;
-  return `<li data-id="${c.id}"><button data-car="${c.id}"><span class="pic"><img src="${url(f + '-sm')}" alt="${c.colour} ${c.name}" loading="lazy" width="720" height="570"><img class="mirror" src="${url(f + '-sm')}" alt="" loading="lazy" width="720" height="570"></span><strong>${c.name}</strong><em>${c.colour}, ${c.power.toLowerCase()}</em><b>${naira(c.total)}</b></button></li>`;
+  return `<li data-id="${c.id}"><button data-car="${c.id}"><span class="pic"><img src="${url(f + '-sm')}" alt="${c.colour} ${c.name}" loading="lazy" width="720" height="570"><img class="mirror" src="${url(f + '-sm')}" alt="" loading="lazy" width="720" height="570"></span><strong>${c.name}</strong><em>${c.colour}, ${c.power.toLowerCase()}</em><b>${naira(c.total)}</b></button><a class="btn" href="${order(c)}" target="_blank" rel="noopener" aria-label="Order this now: ${c.colour} ${c.name}">Order this now</a></li>`;
 }).join('');
 
 $('#waNum').textContent = WHATSAPP_LABEL;
-$('#endBtn').href = wa('Hello Ifeanyi Autos, I want to start an order.');
+$('#endBtn').href = order(byId('uniz'));
 
 /* ---------- smooth scroll ---------- */
 let lenis;
@@ -102,10 +112,11 @@ function scramble(el, text, ms = 750) {
 
 /* ---------- car dialog ---------- */
 const dlg = $('#car'); let current = 0;
+const viewsOf = c => { const l = HERO.find(h => c.id.startsWith(h.id))?.lamps[1] ?? [85, 48], v = [...c.views], at = v.findIndex(x => /cabin|lounge/.test(x[0])); v.splice(at < 0 ? v.length : at, 0, [`${c.id}-front`, 'Close-up', `${l[0]}% ${l[1]}%`]); return v; };
 const isRoom = f => /cabin|lounge/.test(f);
 function showView(c, i) {
-  const [f, label] = c.views[i];
-  $('#dPic').innerHTML = isRoom(f)
+  const [f, label, zoom] = viewsOf(c)[i];
+  $('#dPic').innerHTML = zoom ? `<div class="room zoom"><img src="${url(f)}" alt="${c.name}, close-up of the front" style="transform-origin:${zoom}"></div>` : isRoom(f)
     ? `<div class="room"><img src="${url(f)}" alt="${c.name}, ${label.toLowerCase()}"></div>`
     : `<div><img class="mirror" src="${url(f + '-sm')}" alt=""><img src="${url(f)}" alt="${c.colour} ${c.name}, ${label.toLowerCase()} view"></div>`;
   $$('#dViews button').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
@@ -118,8 +129,8 @@ function fillCar(i) {
   $('#dLine').textContent = c.line; $('#dPrice').innerHTML = naira(c.total);
   $('#dSpec').innerHTML = [['Type', c.type], ['Colour', c.colour], ['Year', c.year], ['Mileage', c.km], ['Power', c.power], ['Seats', c.seats]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('#dSplit').innerHTML = split(c).map(([a, b]) => `<div><dt>${a}</dt><dd>${naira(b)}</dd></div>`).join('');
-  $('#dWa').href = wa(`Hello Ifeanyi Autos, I am interested in the ${c.colour.toLowerCase()} ${c.name} (${c.year}) at N${c.total.toLocaleString('en-NG')}. Is it available?`);
-  $('#dViews').innerHTML = c.views.length > 1 ? c.views.map(v => `<button type="button">${v[1]}</button>`).join('') : '';
+  $('#dWa').href = order(c);
+  $('#dViews').innerHTML = viewsOf(c).map(v => `<button type="button">${v[1]}</button>`).join('');
   $$('#dViews button').forEach((b, j) => { b.onclick = () => showView(c, j); });
   showView(c, 0);
 }
@@ -136,7 +147,7 @@ const sel = $('#billCar'); sel.innerHTML = CARS.map(c => `<option value="${c.id}
 $('#bill').innerHTML = `<div class="meter" aria-hidden="true"><i></i><i></i><i></i></div>${['Car', 'Shipping', 'Clearing'].map(t => `<div><dt>${t}</dt><dd></dd></div>`).join('')}<div class="sum"><dt>You pay</dt><dd></dd></div>`;
 const shown = { a: 0, b: 0, c: 0, t: 0 };
 function bill(animate = true) {
-  const c = byId(sel.value), dds = $$('#bill dd'); $('#billOpen').dataset.car = c.id;
+  const c = byId(sel.value), dds = $$('#bill dd'); $('#billOpen').dataset.car = c.id; $('#billWa').href = order(c);
   $$('.meter i').forEach((el, i) => { el.style.flex = `${[c.car, c.ship, c.clear][i] / c.total * 100} 1 0`; });
   gsap.to(shown, { a: c.car, b: c.ship, c: c.clear, t: c.total, duration: animate && !calm ? .7 : 0, ease: 'power3.out', overwrite: true,
     onUpdate() { [shown.a, shown.b, shown.c, shown.t].forEach((v, i) => { dds[i].innerHTML = naira(Math.round(v / 1e4) * 1e4); }); },
@@ -169,7 +180,7 @@ function budget() {
 bud.oninput = budget; budget();
 
 /* ---------- request ---------- */
-const rq = () => { $('#rSend').href = wa(`Hello Ifeanyi Autos, I am looking for ${$('#rCar').value.trim() || 'a car'}${$('#rMax').value.trim() ? ` and I can spend up to ${$('#rMax').value.trim()}` : ''}. Can you find it for me?`); };
+const rq = () => { const car = $('#rCar').value.trim(), max = $('#rMax').value.trim(); $('#rSend').href = wa(`Hello Ifeanyi Autos, I want to order a car that is not in your garage.\n\nCar: ${car || 'I will describe it here'}${max ? `\nMy budget: ${max}` : ''}\n\nPlease find it and tell me the price.`); };
 $('#req').oninput = rq; $('#req').onsubmit = e => { e.preventDefault(); $('#rSend').click(); }; rq();
 
 /* ---------- map ---------- */
@@ -200,8 +211,8 @@ function scenes() {
   scene('.hero')
     .to('.hero-title', { opacity: 0, yPercent: -30, duration: .22 }, 0)
     .to('.hero-sub,.tag', { opacity: 0, duration: .1 }, 0)
-    .to('.rig', { z: () => (small() ? 780 : 860), y: () => innerHeight * .1, ease: 'power1.in', duration: 1 }, 0)
-    .to('.hero .smoke', { opacity: .3, duration: 1 }, 0)
+    .to('.rig', { z: () => (small() ? 760 : 860), y: () => innerHeight * .1, ease: 'power1.in', duration: 1 }, 0)
+    .fromTo('.hero .room-bg', { scale: 1 }, { scale: 1.9, ease: 'power1.in', duration: 1 }, 0)
     .to('.fade', { opacity: 1, duration: .24 }, .74);
 
   // photos fly past behind the statement
@@ -251,30 +262,22 @@ function scenes() {
   gsap.from(st.chars, { yPercent: 110, duration: .8, stagger: .014, ease: 'power3.out', scrollTrigger: { trigger: '.say', start: 'top 35%' } });
 }
 
-/* ---------- opening: dark, then headlights car by car ---------- */
+/* ---------- opening: a short welcome, then the whole showroom is there at once ---------- */
 async function opening() {
   const w = $('#welcome');
-  const ready = Promise.race([Promise.all([...$$('.car .body').map(i => i.decode().catch(() => {})), document.fonts.ready]), new Promise(r => setTimeout(r, 5000))]);
+  const ready = Promise.race([Promise.all([...$$('.car .body, .hero .room-bg img')].map(i => i.decode().catch(() => {})).concat(document.fonts.ready)), new Promise(r => setTimeout(r, 4000))]);
   if (calm || scrollY > innerHeight * .5) { await ready; w.remove(); scenes(); return; }
   lenis.stop();
-  const title = new SplitText('.hero-title span', { type: 'words,chars', mask: 'words', wordsClass: 'w', aria: 'none' });
-  const cars = [...$$('.car')], bodies = cars.map(c => $('.body', c)), lamps = cars.map(c => $$('.lamp', c)), mirrors = cars.map(c => $('.mirror', c));
-  gsap.set(bodies, { filter: 'brightness(0)' }); gsap.set('.lamp,.hero .mirror,.hero .tag,.hero-sub,.hero .smoke', { opacity: 0 }); gsap.set(title.chars, { yPercent: 115 });
-  gsap.to('.welcome-bar i', { scaleX: .9, duration: 1.5, ease: 'power2.out' });
-  gsap.from('.welcome p', { opacity: 0, y: 14, duration: .8, stagger: .12, ease: 'power3.out' });
-  await Promise.all([ready, new Promise(r => setTimeout(r, 1700))]);
-  const t = gsap.timeline({ onComplete() { gsap.set(bodies, { clearProps: 'filter' }); } });
-  t.to('.welcome-bar i', { scaleX: 1, duration: .2 }).to(w, { opacity: 0, duration: .5, onComplete: () => w.remove() });
-  cars.forEach((_, i) => {
-    const at = .9 + i * .42;
-    t.to(lamps[i], { keyframes: { opacity: [0, 1, .15, 1] }, duration: .34, ease: 'none' }, at)
-      .to(bodies[i], { filter: 'brightness(.34)', duration: .3 }, at + .1).to(mirrors[i], { opacity: .25, duration: .3 }, at + .1);
-  });
-  t.to(bodies, { filter: 'brightness(1)', duration: 1.1, ease: 'power2.out' }, 2.3).to(lamps.flat(), { opacity: .32, duration: 1 }, 2.3)
-    .to(mirrors, { opacity: .42, duration: 1 }, 2.3).to('.hero .smoke', { opacity: 1, duration: 1.4 }, 2.2)
-    .to(title.chars, { yPercent: 0, duration: .9, stagger: .024, ease: 'power3.out' }, 2.4)
-    .to('.hero .tag,.hero-sub', { opacity: 1, duration: .6 }, 3.1)
-    .add(() => { lenis.start(); scenes(); ScrollTrigger.refresh(); }, 3.7);
+  const title = new SplitText('.hero-title span', { type: 'words,chars', mask: 'words', wordsClass: 'w', aria: 'none' }), bodies = $$('.car .body');
+  gsap.set(title.chars, { yPercent: 115 });
+  gsap.to('.welcome-bar i', { scaleX: 1, duration: .9, ease: 'power2.out' });
+  await Promise.all([ready, new Promise(r => setTimeout(r, 1000))]);
+  lenis.start(); scenes(); ScrollTrigger.refresh();
+  gsap.timeline({ onComplete() { gsap.set(bodies, { clearProps: 'filter' }); } })
+    .to(w, { opacity: 0, duration: .45, onComplete: () => w.remove() }, 0)
+    .fromTo(bodies, { filter: 'brightness(.35)' }, { filter: 'brightness(1)', duration: .6, stagger: .05, ease: 'power2.out' }, .1)
+    .fromTo('.lamp', { opacity: 1 }, { opacity: .3, duration: .9, stagger: .025, ease: 'power2.out' }, .15)
+    .to(title.chars, { yPercent: 0, duration: .8, stagger: .018, ease: 'power3.out' }, .1);
 }
 opening();
 

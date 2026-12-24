@@ -19,6 +19,8 @@ Build the finished site into `dist/`:
 - Page text: `index.html`
 - Colours and layout: `src/style.css`
 - Animations: `src/main.js`
+- Homepage cars and their positions: `HERO` in `src/main.js`
+- Showroom background: `public/showroom.webp`, made by `tools/showroom.py`
 - "Prepared for Mr Ifeanyi" welcome: the `#welcome` block in `index.html` (and its use in `opening()` in `src/main.js`)
 
 ## Samples
