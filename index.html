@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#0b0b0c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0b0c'/%3E%3Cpath d='M7 21 16 11l9 10' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
 <script>document.documentElement.classList.add('js')</script>
-  <script type="module" crossorigin src="./assets/index-B6DbmSJl.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-JYioTQvT.css">
+  <script type="module" crossorigin src="./assets/index-DTwMxNGR.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Mci2o4tQ.css">
 </head>
 <body>
 <a class="skip" href="#garage">Skip to the cars</a>
@@ -34,10 +34,11 @@
 
 <main>
 <section class="hero" id="top" aria-label="Welcome">
-  <div class="stick">
-    <picture class="room-bg" aria-hidden="true"><source media="(max-width:820px)" srcset="showroom-tall.webp"><img src="./showroom.webp" alt="" fetchpriority="high"></picture>
+  <div class="stick" id="lineup">
+    <img class="room-bg" src="./showroom.webp" alt="" width="2400" height="1000" fetchpriority="high">
     <h1 class="hero-title"><span>Nothing Is </span><span>Out Of Reach</span></h1>
     <div class="world" id="world"></div>
+    <div class="arrows"><button aria-label="Previous car"><i></i></button><span class="where" aria-hidden="true">4 / 8</span><button aria-label="Next car"><i></i></button></div>
     <p class="hero-sub">Cars bought in China, brought to Nigeria, at prices you can actually pay.</p>
     <div class="fade" aria-hidden="true"></div>
   </div>
@@ -127,7 +128,7 @@
 
 <section class="end" id="end" aria-labelledby="eT">
   <div class="stick">
-    <picture class="room-bg" aria-hidden="true"><source media="(max-width:820px)" srcset="showroom-tall.webp"><img src="./showroom.webp" alt="" loading="lazy"></picture>
+    <img class="room-bg" src="./showroom.webp" alt="" width="2400" height="1000" loading="lazy">
     <h2 id="eT"><span>Ready To</span><span>Drive It Home</span></h2>
     <div class="rear"><div class="tail" aria-hidden="true"></div><img src="./cars/uniz-rear.webp" alt="Rear of a white Changan UNI-Z with its light bar on" width="1500" height="1166" loading="lazy"><img class="mirror" src="./cars/uniz-rear-sm.webp" alt="" width="720" height="560" loading="lazy">
       <a class="plate-btn" id="endBtn" target="_blank" rel="noopener"><span>Order this now</span></a></div>
@@ -139,7 +140,7 @@
 
 <dialog id="car" aria-labelledby="dName">
   <button class="close" id="dClose"><span>Close</span><i aria-hidden="true"></i></button>
-  <div class="d-stage"><div class="d-light" aria-hidden="true"></div><div class="d-pic" id="dPic"></div><div class="d-views" id="dViews" role="group" aria-label="Views"></div></div>
+  <div class="d-stage" id="dStage"><canvas id="dSpin" aria-hidden="true"></canvas><p class="d-hint" id="dHint">Drag the car to turn it</p><div class="d-pic" id="dPic"></div><div class="d-views" id="dViews" role="group" aria-label="Views"></div></div>
   <div class="d-info" id="dInfo"><h2 id="dName"></h2><p id="dLine"></p><p class="d-price" id="dPrice"></p><dl class="spec" id="dSpec"></dl><dl class="split" id="dSplit"></dl>
     <a class="btn solid" id="dWa" target="_blank" rel="noopener">Order this now</a>
     <div class="d-nav"><button id="dPrev">Previous car</button><button id="dNext">Next car</button></div>
